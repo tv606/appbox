@@ -22,11 +22,7 @@ body{margin:0;min-height:100dvh;color:var(--ink);font:17px/1.4 ui-rounded,"SF Pr
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin:0 0 22px}
-#bk,#rs{height:44px;padding:0 18px;border:0;border-radius:22px;background:var(--up);font-size:16px;font-weight:700;white-space:nowrap}
-#rs{height:52px;margin-top:22px;padding:0 26px;border-radius:26px;font-size:18px}
-#bk:disabled{opacity:.5}
-h1{margin:0;font-size:36px;line-height:1.05;font-weight:800}
+h1{margin:0 0 22px;font-size:36px;line-height:1.05;font-weight:800}
 h1 small{font-size:14px;font-weight:600;opacity:.7}
 #hint{margin:0 0 22px;padding:14px 16px;border-radius:14px;background:var(--card);font-size:16px}
 #hint b{display:block}
@@ -40,9 +36,8 @@ h1 small{font-size:14px;font-weight:600;opacity:.7}
 .nm{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:15px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
 .more{position:absolute;top:-12px;right:50%;margin-right:-60px;width:44px;height:44px;border:0;background:none;padding:8px}
 .more span{display:block;width:28px;height:28px;border-radius:50%;background:#5a7090;box-shadow:0 0 0 3px var(--bg);color:#fff;font-size:16px;line-height:20px;font-weight:800}
-#empty{margin:9vh auto 0;max-width:320px;text-align:center}
+#empty{margin:14vh auto 0;max-width:320px;text-align:center}
 #empty svg{width:150px;height:auto}
-#empty small{display:block;margin-top:12px;opacity:.65}
 #empty p{margin:14px 0 0;font-size:19px;font-weight:600}
 #add{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translateX(-50%);height:58px;padding:0 30px;border:0;border-radius:29px;background:var(--accent);color:#fff;font-size:19px;font-weight:700;white-space:nowrap;box-shadow:0 10px 24px rgba(0,0,0,.5)}
 #add:active{transform:translateX(-50%) scale(.97)}
@@ -69,14 +64,12 @@ dialog .bad{background:#d13a3f;color:#fff}
 </head>
 <body>
 <main id="home">
-  <header><h1>AppBox <small id="ver"></small></h1><button id="bk" hidden>Back up</button></header>
+  <h1>AppBox <small id="ver"></small></h1>
   <p id="hint" hidden></p>
   <ul id="shelf"></ul>
   <div id="empty" hidden>
     <svg viewBox="0 0 150 120" aria-hidden="true"><path fill="#3c4f6b" d="M20 45h110v62a6 6 0 0 1-6 6H26a6 6 0 0 1-6-6z"/><path fill="#141c26" d="M20 45h110l-12-18H32z"/><path fill="#56709a" d="M20 45L2 28l28-20 14 19zM130 45l18-17-28-20-14 19z"/><path fill="#4a86f0" d="M66 45h18v26H66z"/></svg>
     <p>Your box is empty. Add an HTML or ZIP file to run it here.</p>
-    <button id="rs">Restore backup</button>
-    <small id="born"></small>
   </div>
 </main>
 <button id="add">Add file</button>
@@ -88,49 +81,14 @@ dialog .bad{background:#d13a3f;color:#fff}
 <script src="runtime.js"></script>
 <script>
 'use strict';
-const VERSION = '1.5.0';
+const VERSION = '1.5.1';
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
 const all = () => tx('files', 'readonly', (s) => s.getAll());
 const getFile = (id) => tx('files', 'readonly', (s) => s.get(id));
-const putFile = async (f) => { await tx('files', 'readwrite', (s) => s.put(f)); await copyApp(f).catch(() => {}); };
-const putSave = async (id, v) => { await tx('saves', 'readwrite', (s) => s.put(v, id)); await copyPut('save/' + id, JSON.stringify(v)).catch(() => {}); };
-
-/* ---------- Second copy ----------
-   Everything on the shelf is also kept in Cache Storage. If the database comes back empty, the shelf is rebuilt from it. */
-const copyUrl = (p) => new URL('copy/' + p.split('/').map(encodeURIComponent).join('/'), location.href.split(/[?#]/)[0]).href;
-const copyBox = () => caches.open('shelf-copy');
-const copyPut = async (p, body) => (await copyBox()).put(copyUrl(p), new Response(body));
-const copyGet = async (p) => (await copyBox()).match(copyUrl(p));
-async function copyDrop(prefix) { const c = await copyBox(), u = copyUrl(prefix); for (const k of await c.keys()) if (k.url.startsWith(u)) await c.delete(k); }
-async function copyApp(f) {
-  const paths = f.pack ? await packPaths(f.pack) : [];
-  if ((f.size || 0) < 6e7) for (const p of paths) await copyPut(`pack/${f.id}/${f.pack}/${p}`, await getPart(f.pack, p));
-  await copyPut('app/' + f.id, JSON.stringify({ ...f, paths })); /* written last: an app counts only when it is complete */
-  const c = await copyBox(), keep = copyUrl(`pack/${f.id}/${f.pack}/`); for (const k of await c.keys()) if (k.url.startsWith(copyUrl(`pack/${f.id}/`)) && !k.url.startsWith(keep)) await c.delete(k);
-}
-async function heal() {
-  let list = null;
-  for (let i = 0; i < 5 && !list; i++) { try { list = await all(); } catch { await new Promise((ok) => setTimeout(ok, 300 * (i + 1))); } }
-  if (!list) throw new Error('unreadable');
-  const have = new Set(list.map((f) => f.id)), copied = new Set(); let back = 0;
-  try {
-    for (const k of await (await copyBox()).keys()) {
-      if (!k.url.startsWith(copyUrl('app/'))) continue;
-      const { paths, ...f } = await (await (await copyBox()).match(k)).json(); copied.add(f.id); if (have.has(f.id)) continue;
-      if (f.pack) {
-        let whole = true;
-        for (const p of paths) { const x = await copyGet(`pack/${f.id}/${f.pack}/${p}`); if (!x) { whole = false; break; } await putPart(f.pack, p, await x.arrayBuffer()); }
-        if (!whole) continue; await putPart(f.pack, '', { id: f.id, entry: f.entry });
-      }
-      const x = await copyGet('save/' + f.id), save = x ? await x.json() : {}; await tx('saves', 'readwrite', (s) => s.put(save, f.id));
-      await tx('files', 'readwrite', (s) => s.put(f)); back++;
-    }
-    for (const f of list) if (!copied.has(f.id)) { await copyApp(f); await copyPut('save/' + f.id, JSON.stringify(await getSave(f.id) || {})); }
-  } catch {}
-  if (back) toast(back === 1 ? '1 app was put back on the shelf.' : `${back} apps were put back on the shelf.`);
-}
+const putFile = (f) => tx('files', 'readwrite', (s) => s.put(f));
+const putSave = (id, v) => tx('saves', 'readwrite', (s) => s.put(v, id));
 
 let toastTimer;
 function toast(t, stay) { $('toast').textContent = t; $('toast').classList.add('show'); clearTimeout(toastTimer); if (!stay) toastTimer = setTimeout(() => $('toast').classList.remove('show'), 3200); }
@@ -139,9 +97,11 @@ function toast(t, stay) { $('toast').textContent = t; $('toast').classList.add('
 const COLORS = ['#1f6f4a', '#22569b', '#7a3a8c', '#b2341f', '#0f6d78', '#8a4b12'];
 const colorOf = (s) => COLORS[[...s].reduce((a, c) => (a * 31 + c.codePointAt(0)) >>> 0, 7) % COLORS.length];
 async function draw() {
-  let list; try { list = await all(); } catch { return toast('The shelf could not be read. Close AppBox and open it again.'); } /* never show an unread shelf as an empty one */
+  let list = null;
+  for (let i = 0; i < 5 && !list; i++) try { list = await all(); } catch { await new Promise((ok) => setTimeout(ok, 300 * (i + 1))); }
+  if (!list) return toast('The shelf could not be read. Close AppBox and open it again.'); /* never show an unread shelf as an empty one */
   list.sort((a, b) => a.name.localeCompare(b.name));
-  $('empty').hidden = list.length > 0; $('bk').hidden = !list.length;
+  $('empty').hidden = list.length > 0;
   $('shelf').replaceChildren(...list.map((f) => {
     const ic = el('span', { className: 'ic' });
     if (f.icon) ic.append(el('img', { src: f.icon, alt: '', className: /^data:image\/svg/i.test(f.icon) ? '' : 'full' })); else { ic.style.background = colorOf(f.name); ic.textContent = [...f.name][0].toUpperCase(); }
@@ -157,8 +117,8 @@ function describe(html, filename) {
   return { name: filename.replace(/\.(html?|zip)$/i, '').trim() || 'Untitled', title: d.title.trim(), icon: links.find((i) => /^data:image\//i.test(i)) || '', links };
 }
 /* Unpacks a ZIP into its own pack and works out where it starts */
-async function addZip(file, id, list) {
-  const total = list.reduce((a, x) => a + x.size, 0) || 1;
+async function addZip(file, id) {
+  const list = await listZip(file), total = list.reduce((a, x) => a + x.size, 0) || 1;
   if (total > 7e8) throw new Error('This ZIP file is too large for the box.');
   const depth = (n) => n.split('/').length, pages = list.filter((x) => /\.html?$/i.test(x.name)).map((x) => x.name).sort((a, b) => depth(a) - depth(b) || a.localeCompare(b));
   if (!pages.length) throw new Error('There is no HTML page in this ZIP file.');
@@ -183,20 +143,18 @@ async function addZip(file, id, list) {
   } catch (e) { await dropPack(pack).catch(() => {}); throw e; }
 }
 async function addFiles(files) {
-  let added = 0, failed = '', restored = false;
+  let added = 0, failed = '';
   for (const file of files) {
     try {
-      const isZip = /\.zip$/i.test(file.name) || new DataView(await file.slice(0, 4).arrayBuffer().then((b) => b.byteLength === 4 ? b : new ArrayBuffer(4))).getUint32(0, true) === 0x04034b50;
-      const inside = isZip ? await listZip(file) : null;
-      if (inside?.some((x) => x.name === INDEX)) { if (await restore(file, inside)) restored = true; continue; }
       const old = (await all()).find((f) => f.filename === file.name); let id = crypto.randomUUID(), copy = false;
       if (old) {
         const a = await ask(`Update "${old.name}"?`, `${file.name} is already in the box. Updating keeps its saved data.`, [['update', 'Update', 'go'], ['copy', 'Keep both'], ['', 'Cancel']]);
         if (!a) continue;
         if (a === 'update') id = old.id; else copy = true;
       }
+      const isZip = /\.zip$/i.test(file.name) || new DataView(await file.slice(0, 4).arrayBuffer().then((b) => b.byteLength === 4 ? b : new ArrayBuffer(4))).getUint32(0, true) === 0x04034b50;
       let info, rest;
-      if (isZip) { const z = await addZip(file, id, inside); if (!z) continue; info = z.info; rest = { pack: z.pack, entry: z.entry }; }
+      if (isZip) { const z = await addZip(file, id); if (!z) continue; info = z.info; rest = { pack: z.pack, entry: z.entry }; }
       else {
         const html = decodeText(await file.arrayBuffer());
         if (!/\.html?$/i.test(file.name) && !/^\s*(<!--[\s\S]*?-->\s*)*<(!doctype\s+html|html|head|body)\b/i.test(html)) throw new Error(`${file.name} is not an HTML or ZIP file.`);
@@ -208,82 +166,14 @@ async function addFiles(files) {
       added++;
     } catch (e) { failed = e?.name === 'QuotaExceededError' ? 'Not enough free space on this phone.' : e?.constructor === Error ? e.message : `Could not add ${file.name}.`; }
   }
-  if (added || restored) navigator.storage?.persist?.().catch(() => {});
-  if (failed) toast(failed); else if (restored) toast('Backup restored.'); else if (added) toast(added === 1 ? 'Added to the box.' : `${added} files added.`); else $('toast').classList.remove('show');
+  if (added) navigator.storage?.persist?.().catch(() => {});
+  if (failed) toast(failed); else if (added) toast(added === 1 ? 'Added to the box.' : `${added} files added.`); else $('toast').classList.remove('show');
   draw();
 }
 $('add').onclick = () => $('pick').click();
 $('pick').onchange = async () => { const l = [...$('pick').files]; $('pick').value = ''; await addFiles(l); };
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); addFiles([...e.dataTransfer.files].filter((f) => /\.(html?|zip)$/i.test(f.name))); });
-
-/* ---------- Backup ----------
-   One ZIP with every app and its saved data. "Add file" recognises it and puts everything back. */
-const BACKUP = 'AppBox-backup.zip', INDEX = 'appbox-backup.json';
-const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let i = 0; i < 8; i++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });
-const crc32 = (u) => { let c = -1; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
-function zipWriter() {
-  const body = [], dir = [], d = new Date(); let at = 0, count = 0;
-  const time = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, day = Math.max(0, d.getFullYear() - 1980) << 9 | d.getMonth() + 1 << 5 | d.getDate();
-  const head = (sig, central, name, crc, size) => {
-    const b = new DataView(new ArrayBuffer(central ? 46 : 30)); let p = 0; const w = (v, n) => { n === 4 ? b.setUint32(p, v, true) : b.setUint16(p, v, true); p += n; };
-    w(sig, 4); if (central) w(20, 2); w(20, 2); w(0x800, 2); w(0, 2); w(time, 2); w(day, 2); w(crc, 4); w(size, 4); w(size, 4); w(name.length, 2); w(0, 2);
-    if (central) { w(0, 2); w(0, 2); w(0, 2); w(0, 4); w(at, 4); }
-    return b.buffer;
-  };
-  return {
-    add(path, data) {
-      const u = typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data), name = new TextEncoder().encode(path), crc = crc32(u);
-      dir.push(head(0x02014b50, true, name, crc, u.length), name); body.push(head(0x04034b50, false, name, crc, u.length), name, new Blob([u])); at += 30 + name.length + u.length; count++;
-    },
-    file(name) {
-      const c = new Blob(dir), e = new DataView(new ArrayBuffer(22)); if (at + c.size > 4e9 || count > 65000) throw new Error('The box is too large for one backup.');
-      e.setUint32(0, 0x06054b50, true); e.setUint16(8, count, true); e.setUint16(10, count, true); e.setUint32(12, c.size, true); e.setUint32(16, at, true);
-      return new File([...body, c, e.buffer], name, { type: 'application/zip' });
-    }
-  };
-}
-async function makeBackup(list) {
-  const z = zipWriter(), apps = [];
-  for (const { html, pack, ...f } of list) {
-    apps.push({ ...f, zip: !!pack, save: await getSave(f.id) || {} });
-    if (!pack) z.add(`files/${f.id}.html`, html); else for (const p of await packPaths(pack)) z.add(`packs/${f.id}/${p}`, await getPart(pack, p));
-  }
-  z.add(INDEX, JSON.stringify({ appbox: 1, made: new Date().toISOString(), apps }));
-  return z.file(BACKUP);
-}
-async function restore(file, list) {
-  const at = list.find((x) => x.name === INDEX), { apps } = JSON.parse(decodeText(await readEntry(file, at)));
-  if (!Array.isArray(apps)) throw new Error('This backup cannot be read.');
-  if (!await ask('Restore this backup?', `It holds ${apps.length === 1 ? '1 app' : apps.length + ' apps'}. Apps you already have go back to the version and saved data in the backup.`, [['ok', 'Restore', 'go'], ['', 'Cancel']])) return false;
-  const by = new Map(list.map((x) => [x.name, x])), total = file.size || 1; let done = 0;
-  for (const { save, zip, ...f } of apps) {
-    const old = await getFile(f.id); let rest;
-    if (zip) {
-      const pack = crypto.randomUUID(), pre = `packs/${f.id}/`;
-      try { for (const it of list) if (it.name.startsWith(pre)) { toast(`Restoring ${Math.min(99, Math.round(done / total * 100))}%`, true); await putPart(pack, it.name.slice(pre.length), await readEntry(file, it)); done += it.size; } await putPart(pack, '', { id: f.id, entry: f.entry }); } catch (e) { await dropPack(pack).catch(() => {}); throw e; }
-      rest = { pack };
-    } else { const it = by.get(`files/${f.id}.html`); if (!it) throw new Error('This backup is incomplete.'); rest = { html: decodeText(await readEntry(file, it)) }; done += it.size; }
-    await putSave(f.id, save || {}); await putFile({ ...f, ...rest }); if (old?.pack) await dropPack(old.pack).catch(() => {});
-  }
-  return true;
-}
-/* iOS opens its save sheet only right after a tap. If a big box took too long to pack, ask for one more tap. */
-async function saveBackup() {
-  const b = $('bk'); b.disabled = true; toast('Preparing backup…', true);
-  try {
-    const f = await makeBackup(await all()), size = sizeOf(f.size);
-    const give = async () => {
-      if (navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f] });
-      const a = el('a', { href: URL.createObjectURL(f), download: f.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    };
-    $('toast').classList.remove('show');
-    try { await give(); } catch (e) { if (e?.name !== 'NotAllowedError') throw e; if (!await ask('Backup is ready', `${f.name}, ${size}`, [['ok', 'Save', 'go'], ['', 'Cancel']])) return; await give(); }
-    toast('Backup saved. Pick it with Restore in a new AppBox.');
-  } catch (e) { if (e?.name === 'AbortError') toast('Backup not saved.'); else toast(e?.constructor === Error ? e.message : 'The backup could not be saved.'); }
-  finally { b.disabled = false; }
-}
-$('bk').onclick = saveBackup; $('rs').onclick = () => $('pick').click();
 
 /* ---------- Dialogs ---------- */
 function ask(title, text, choices, input) {
@@ -304,7 +194,7 @@ async function options(id) {
   if (a === 'rename') { const n = await ask('Rename', '', [['ok', 'Save', 'go'], ['', 'Cancel']], f.name); if (n) await putFile({ ...f, name: n }); }
   if (a === 'reset' && await ask('Clear saved data?', `${f.name} will start from scratch. This cannot be undone.`, [['ok', 'Clear', 'bad'], ['', 'Cancel']])) { await putSave(id, {}); await dropDbs(id); toast('Saved data cleared.'); }
   if (a === 'delete' && await ask(`Delete "${f.name}"?`, 'The app and its saved data leave the box. The original in Files stays.', [['ok', 'Delete', 'bad'], ['', 'Cancel']])) {
-    await tx('files', 'readwrite', (s) => s.delete(id)); await tx('saves', 'readwrite', (s) => s.delete(id)); for (const p of ['app/', 'save/', 'pack/']) await copyDrop(p + id).catch(() => {}); if (f.pack) await dropPack(f.pack); await dropDbs(id);
+    await tx('files', 'readwrite', (s) => s.delete(id)); await tx('saves', 'readwrite', (s) => s.delete(id)); if (f.pack) await dropPack(f.pack); await dropDbs(id);
   }
   draw();
 }
@@ -366,10 +256,7 @@ probe.remove();
 if (apple && !installed) { $('hint').append(el('b', { textContent: 'Install it first' }), 'Tap Share, then "Add to Home Screen". Open AppBox from there and add your files in it.'); $('hint').hidden = false; }
 $('ver').textContent = 'v' + VERSION;
 if (history.state?.run) history.replaceState(null, '');
-/* Shown on an empty shelf: tells an emptied box from a brand new one */
-let born = ''; try { born = localStorage.getItem('born') || ''; if (!born) localStorage.setItem('born', born = new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })); } catch {}
-$('born').textContent = born ? 'This box was created on ' + born : '';
-draw(); heal().catch(() => {}).then(draw);
+draw();
 if ('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!live && !$('dlg').open) location.reload(); }); /* a new version arrived */
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(() => navigator.serviceWorker.ready).then(() => {
   try { if (!localStorage.getItem('ready')) { localStorage.setItem('ready', VERSION); toast('Ready. AppBox now works offline.'); } } catch {}
