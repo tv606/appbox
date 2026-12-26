@@ -5,20 +5,22 @@
 /* ---------- Database ----------
    files: one record per app   saves: what each app stored   parts: unpacked ZIP contents, keyed [pack, path] */
 let dbp;
-const db = () => dbp ||= new Promise((ok, no) => {
-  const r = indexedDB.open('appbox', 2);
+const db = () => { if (!dbp) { const p = dbp = openDb(); p.catch(() => { if (dbp === p) dbp = null; }); } return dbp; }; /* a failed try is never remembered */
+const openDb = () => new Promise((ok, no) => {
+  const r = indexedDB.open('appbox', 2), late = setTimeout(() => { dbp = null; no(new Error('Database did not open.')); }, 4000); /* iOS sometimes never answers */
   r.onupgradeneeded = () => {
     const d = r.result, has = (n) => d.objectStoreNames.contains(n);
     if (!has('files')) d.createObjectStore('files', { keyPath: 'id' });
     if (!has('saves')) d.createObjectStore('saves');
     if (!has('parts')) d.createObjectStore('parts');
   };
-  r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); dbp = null; }; d.onclose = () => { dbp = null; }; ok(d); };
-  r.onerror = () => { dbp = null; no(r.error); };
+  r.onsuccess = () => { clearTimeout(late); const d = r.result; d.onversionchange = () => { d.close(); dbp = null; }; d.onclose = () => { dbp = null; }; ok(d); };
+  r.onerror = () => { clearTimeout(late); dbp = null; no(r.error); };
 });
 const tx = async (store, mode, fn) => {
-  const d = await db();
-  return new Promise((ok, no) => { const t = d.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error); });
+  const d = await db(); let t;
+  try { t = d.transaction(store, mode, { durability: 'strict' }); } catch (e) { dbp = null; throw e; } /* a lost connection reopens on the next try */
+  return new Promise((ok, no) => { const q = fn(t.objectStore(store)); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error); });
 };
 const getSave = (id) => tx('saves', 'readonly', (s) => s.get(id));
 const getPart = (pack, path) => tx('parts', 'readonly', (s) => s.get([pack, path]));
