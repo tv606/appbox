@@ -8,14 +8,16 @@
 <meta name="theme-color" content="#d9b27f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="AppBox">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>
 :root{--kraft:#d9b27f;--dark:#a97c47;--ink:#2a1a0c;--tape:#c8371f;--card:#f3dfbf}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{background:var(--bar,var(--kraft))}
+html{background:var(--bar,var(--kraft));--full:min(100vh,calc(100dvh + env(safe-area-inset-top)))}
+/* iOS 26 starts installed apps one status bar too short; a page as tall as the screen makes it grow */
+html.installed,html.installed body{min-height:var(--full)}
 body{margin:0;min-height:100dvh;color:var(--ink);font:17px/1.4 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 18px) calc(env(safe-area-inset-right) + 20px) calc(env(safe-area-inset-bottom) + 110px) calc(env(safe-area-inset-left) + 20px);-webkit-user-select:none;user-select:none}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -74,7 +76,7 @@ dialog .bad{background:var(--tape);color:#fff}
 <div id="toast" role="status"></div>
 <script>
 'use strict';
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
@@ -190,8 +192,8 @@ function shim(data, key) {
   /* Tell the box which colour belongs behind the status bar */
   const tint = () => {
     const metas = [...document.querySelectorAll('meta[name="theme-color"]')], m = metas.find((x) => x.media && matchMedia(x.media).matches) || metas.find((x) => !x.media);
-    let c = m && m.content;
-    for (const e of [document.body, document.documentElement]) if (!c && e) { const g = getComputedStyle(e); c = /^(transparent|rgba\(.*, 0\))$/.test(g.backgroundColor) ? (g.backgroundImage.match(/rgba?\([^)]*\)/) || [])[0] : g.backgroundColor; }
+    let c = '';
+    for (const e of [document.documentElement, m, document.body]) if (!c && e) { if (e === m) { c = m.content; continue; } const g = getComputedStyle(e); c = /^(transparent|rgba\(.*, 0\))$/.test(g.backgroundColor) ? (g.backgroundImage.match(/rgba?\([^)]*\)/) || [])[0] : g.backgroundColor; }
     parent.postMessage({ appbox: key, color: c || '#ffffff' }, '*');
   };
   addEventListener('DOMContentLoaded', tint); addEventListener('load', tint);
@@ -246,6 +248,11 @@ function placeBack() { const b = $('back'); b.style.top = `clamp(env(safe-area-i
 /* ---------- Start ---------- */
 const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (installed) document.documentElement.classList.add('installed');
+/* Icons added before 1.0.2 draw under the status bar, where iOS 26 blurs the top. iOS fixes that choice when the icon is added. */
+const probe = document.body.appendChild(el('div')); probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-top)';
+if (navigator.standalone === true && innerHeight > innerWidth && probe.offsetHeight > 0) { $('hint').append(el('b', { textContent: 'Add this icon again' }), 'This icon blurs the top of your apps. Open AppBox in Safari, add it to the Home Screen again, move your files there, then delete this old icon.'); $('hint').hidden = false; }
+probe.remove();
 if (apple && !installed) { $('hint').append(el('b', { textContent: 'Install it first' }), 'Tap Share, then "Add to Home Screen". Open AppBox from there and add your files in it.'); $('hint').hidden = false; }
 $('ver').textContent = 'v' + VERSION;
 if (history.state?.run) history.replaceState(null, '');
