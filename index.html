@@ -27,7 +27,12 @@ h1 small{font-size:14px;font-weight:600;opacity:.7}
 #hint{margin:0 0 22px;padding:14px 16px;border-radius:14px;background:var(--card);font-size:16px}
 #hint b{display:block}
 #shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:22px 14px;margin:0;padding:0;list-style:none}
-#shelf li{position:relative;min-width:0;text-align:center}
+#shelf li{position:relative;min-width:0;text-align:center;-webkit-touch-callout:none}
+#shelf img{pointer-events:none}
+#shelf li.held{z-index:3}
+#shelf li.held .ic{transform:scale(1.12);box-shadow:0 0 0 1px rgba(255,255,255,.2),0 18px 30px rgba(0,0,0,.55)}
+#shelf li.held .more{visibility:hidden}
+.ic{transition:transform .15s}
 .app{display:block;width:100%;padding:0;border:0;background:none}
 .ic{display:flex;align-items:center;justify-content:center;width:76px;height:76px;margin:0 auto 8px;border-radius:18px;overflow:hidden;color:#fff;font-size:36px;font-weight:800;box-shadow:0 0 0 1px rgba(255,255,255,.09),0 8px 18px rgba(0,0,0,.45)}
 .ic img{width:100%;height:100%;object-fit:contain;padding:9px;background:#2c3a50}
@@ -81,7 +86,7 @@ dialog .bad{background:#d13a3f;color:#fff}
 <script src="runtime.js"></script>
 <script>
 'use strict';
-const VERSION = '1.5.1';
+const VERSION = '1.6.0';
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
@@ -96,19 +101,60 @@ function toast(t, stay) { $('toast').textContent = t; $('toast').classList.add('
 /* ---------- Shelf ---------- */
 const COLORS = ['#1f6f4a', '#22569b', '#7a3a8c', '#b2341f', '#0f6d78', '#8a4b12'];
 const colorOf = (s) => COLORS[[...s].reduce((a, c) => (a * 31 + c.codePointAt(0)) >>> 0, 7) % COLORS.length];
+const ORDER = '_order'; let held = null;
 async function draw() {
   let list = null;
   for (let i = 0; i < 5 && !list; i++) try { list = await all(); } catch { await new Promise((ok) => setTimeout(ok, 300 * (i + 1))); }
   if (!list) return toast('The shelf could not be read. Close AppBox and open it again.'); /* never show an unread shelf as an empty one */
-  list.sort((a, b) => a.name.localeCompare(b.name));
+  /* Your own order first; anything not placed yet follows by name */
+  const order = await getSave(ORDER).catch(() => null) || [], at = (f) => { const i = order.indexOf(f.id); return i < 0 ? order.length : i; };
+  list.sort((a, b) => at(a) - at(b) || a.name.localeCompare(b.name));
+  if (held) return; /* never redraw under a moving finger */
   $('empty').hidden = list.length > 0;
   $('shelf').replaceChildren(...list.map((f) => {
     const ic = el('span', { className: 'ic' });
     if (f.icon) ic.append(el('img', { src: f.icon, alt: '', className: /^data:image\/svg/i.test(f.icon) ? '' : 'full' })); else { ic.style.background = colorOf(f.name); ic.textContent = [...f.name][0].toUpperCase(); }
-    return el('li', {},
+    return el('li', { id: 'app-' + f.id },
       el('button', { className: 'app', onclick: () => run(f.id) }, ic, el('span', { className: 'nm', textContent: f.name })),
       el('button', { className: 'more', ariaLabel: 'Options for ' + f.name, onclick: () => options(f.id) }, el('span', { textContent: '…' })));
   }));
+}
+
+/* ---------- Arranging: press and hold an app, then drag it ---------- */
+{
+  const shelf = $('shelf'), quick = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180; let wait = 0, p = null, frame = 0, skipClick = false;
+  const box = (li) => ({ x: li.offsetLeft, y: li.offsetTop, w: li.offsetWidth, h: li.offsetHeight });
+  const place = () => { const b = box(held); held.style.transform = `translate(${p.x + scrollX - p.gx - b.x}px,${p.y + scrollY - p.gy - b.y}px)`; };
+  function lift(li) {
+    wait = 0; held = li; const b = box(li); p.gx = p.x + scrollX - b.x; p.gy = p.y + scrollY - b.y; li.classList.add('held'); $('add').style.pointerEvents = 'none'; navigator.vibrate?.(10);
+    const roll = () => { const e = 70, v = p.y < e ? p.y - e : p.y > innerHeight - e ? p.y - innerHeight + e : 0; if (v) { scrollBy(0, v / 5); move(); } frame = requestAnimationFrame(roll); }; frame = requestAnimationFrame(roll);
+  }
+  function move() {
+    place(); const all = [...shelf.children], b = box(held), cx = p.x + scrollX - p.gx + b.w / 2, cy = p.y + scrollY - p.gy + b.h / 2;
+    let to = all.findIndex((li) => { const q = box(li); return cx >= q.x - 7 && cx < q.x + q.w + 7 && cy >= q.y - 11 && cy < q.y + q.h + 11; });
+    const last = box(all.at(-1)); if (to < 0 && (cy > last.y + last.h || (cy > last.y && cx > last.x + last.w))) to = all.length - 1;
+    const from = all.indexOf(held); if (to < 0 || to === from) return;
+    const was = new Map(all.map((li) => [li, box(li)]));
+    /* The held app stays in the page and the others step around it: iOS drops the finger if it is moved in the page */
+    if (to > from) for (const li of all.slice(from + 1, to + 1)) held.before(li); else for (const li of all.slice(to, from).reverse()) held.after(li);
+    for (const li of all) if (li !== held) { const a = was.get(li), n = box(li); if (a.x !== n.x || a.y !== n.y) li.animate([{ transform: `translate(${a.x - n.x}px,${a.y - n.y}px)` }, { transform: 'none' }], { duration: quick, easing: 'ease-out' }); }
+    place();
+  }
+  function drop() {
+    clearTimeout(wait); wait = 0; cancelAnimationFrame(frame); $('add').style.pointerEvents = ''; if (!held) { p = null; return; }
+    const li = held, from = li.style.transform; li.style.transform = ''; li.classList.remove('held'); li.animate([{ transform: from }, { transform: 'none' }], { duration: quick, easing: 'ease-out' });
+    held = null; p = null; skipClick = true; setTimeout(() => { skipClick = false; }, 60);
+    putSave(ORDER, [...shelf.children].map((x) => x.id.slice(4))).catch(() => toast('The order could not be saved.'));
+  }
+  shelf.addEventListener('pointerdown', (e) => {
+    const li = e.target.closest('.app')?.parentElement; if (!li || p || e.button) return;
+    p = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY }; wait = setTimeout(() => lift(li), 350);
+  });
+  addEventListener('pointermove', (e) => { if (p?.id !== e.pointerId) return; p.x = e.clientX; p.y = e.clientY; if (held) move(); else if (Math.hypot(p.x - p.sx, p.y - p.sy) > 10) drop(); });
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (p?.id === e.pointerId) drop(); });
+  shelf.addEventListener('touchmove', (e) => { if (held) e.preventDefault(); }, { passive: false }); /* no scrolling while an app is held */
+  shelf.addEventListener('contextmenu', (e) => { if (held || wait) e.preventDefault(); });
+  shelf.addEventListener('click', (e) => { if (skipClick) { e.preventDefault(); e.stopPropagation(); } }, true);
 }
 
 /* ---------- Adding files ---------- */
