@@ -5,7 +5,7 @@
 <title>AppBox</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Keep your own HTML and ZIP apps on your phone and run them full screen, even offline.">
-<meta name="theme-color" content="#111317">
+<meta name="theme-color" content="#1d2733">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="AppBox">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>
-:root{color-scheme:dark;--bg:#111317;--line:#3d434f;--ink:#f0f2f5;--accent:#3d7dff;--card:#1d2027;--up:#2a2e37}
+:root{color-scheme:dark;--bg:#1d2733;--line:#4d607a;--ink:#eef3f8;--accent:#4a86f0;--card:#28354a;--up:#374862}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{background:var(--bar,var(--bg));--full:min(100vh,calc(100dvh + env(safe-area-inset-top)))}
 /* iOS 26 starts installed apps one status bar too short; a page as tall as the screen makes it grow */
@@ -30,12 +30,12 @@ h1 small{font-size:14px;font-weight:600;opacity:.7}
 #shelf li{position:relative;min-width:0;text-align:center}
 .app{display:block;width:100%;padding:0;border:0;background:none}
 .ic{display:flex;align-items:center;justify-content:center;width:76px;height:76px;margin:0 auto 8px;border-radius:18px;overflow:hidden;color:#fff;font-size:36px;font-weight:800;box-shadow:0 0 0 1px rgba(255,255,255,.09),0 8px 18px rgba(0,0,0,.45)}
-.ic img{width:100%;height:100%;object-fit:contain;padding:9px;background:#262a33}
+.ic img{width:100%;height:100%;object-fit:contain;padding:9px;background:#2c3a50}
 .ic img.full{padding:0;object-fit:cover}
 .app:active .ic{transform:scale(.94)}
 .nm{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:15px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
 .more{position:absolute;top:-12px;right:50%;margin-right:-60px;width:44px;height:44px;border:0;background:none;padding:8px}
-.more span{display:block;width:28px;height:28px;border-radius:50%;background:#4a515f;box-shadow:0 0 0 3px var(--bg);color:#fff;font-size:16px;line-height:20px;font-weight:800}
+.more span{display:block;width:28px;height:28px;border-radius:50%;background:#5a7090;box-shadow:0 0 0 3px var(--bg);color:#fff;font-size:16px;line-height:20px;font-weight:800}
 #empty{margin:14vh auto 0;max-width:320px;text-align:center}
 #empty svg{width:150px;height:auto}
 #empty p{margin:14px 0 0;font-size:19px;font-weight:600}
@@ -49,12 +49,14 @@ dialog input{width:100%;height:48px;margin:6px 0 14px;padding:0 14px;border:2px 
 dialog button{display:block;width:100%;height:50px;margin-top:8px;border:0;border-radius:13px;background:var(--up);font-weight:700}
 dialog .go{background:var(--accent);color:#fff}
 dialog .bad{background:#d13a3f;color:#fff}
-#run{position:fixed;inset:0;z-index:5;background:var(--bar,#000)}
-#run iframe{position:absolute;border:0;background:#fff;left:env(safe-area-inset-left);top:env(safe-area-inset-top);width:calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right));height:calc(100% - env(safe-area-inset-top))}
+#run{position:fixed;inset:0;z-index:5;background:#000}
+/* iOS colours the status bar from a fixed element at the top. This one is black but paints nothing over the app. */
+#cap{position:fixed;z-index:1;top:0;left:0;right:0;height:14px;background-color:#000;-webkit-background-clip:text;background-clip:text;pointer-events:none}
+#run iframe{position:absolute;border:0;background:#000;left:env(safe-area-inset-left);top:env(safe-area-inset-top);width:calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right));height:calc(100% - env(safe-area-inset-top))}
 #back{position:absolute;z-index:2;width:44px;height:44px;border:0;border-radius:50%;background:rgba(15,17,21,.62);color:#fff;padding:0;opacity:.55;touch-action:none}
 #back svg{display:block;margin:auto}
 #back.held{opacity:1}
-#toast{position:fixed;z-index:9;left:50%;bottom:calc(env(safe-area-inset-bottom) + 96px);transform:translateX(-50%);width:max-content;max-width:calc(100vw - 40px);padding:11px 18px;border-radius:14px;background:#343a46;color:#fff;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast{position:fixed;z-index:9;left:50%;bottom:calc(env(safe-area-inset-bottom) + 96px);transform:translateX(-50%);width:max-content;max-width:calc(100vw - 40px);padding:11px 18px;border-radius:14px;background:#3f526e;color:#fff;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.show{opacity:1}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -66,19 +68,19 @@ dialog .bad{background:#d13a3f;color:#fff}
   <p id="hint" hidden></p>
   <ul id="shelf"></ul>
   <div id="empty" hidden>
-    <svg viewBox="0 0 150 120" aria-hidden="true"><path fill="#343b49" d="M20 45h110v62a6 6 0 0 1-6 6H26a6 6 0 0 1-6-6z"/><path fill="#1f242e" d="M20 45h110l-12-18H32z"/><path fill="#465064" d="M20 45L2 28l28-20 14 19zM130 45l18-17-28-20-14 19z"/><path fill="#3d7dff" d="M66 45h18v26H66z"/></svg>
+    <svg viewBox="0 0 150 120" aria-hidden="true"><path fill="#3c4f6b" d="M20 45h110v62a6 6 0 0 1-6 6H26a6 6 0 0 1-6-6z"/><path fill="#141c26" d="M20 45h110l-12-18H32z"/><path fill="#56709a" d="M20 45L2 28l28-20 14 19zM130 45l18-17-28-20-14 19z"/><path fill="#4a86f0" d="M66 45h18v26H66z"/></svg>
     <p>Your box is empty. Add an HTML or ZIP file to run it here.</p>
   </div>
 </main>
 <button id="add">Add file</button>
 <input id="pick" type="file" accept=".html,.htm,.zip,text/html,application/zip,application/x-zip-compressed" multiple hidden>
-<section id="run" hidden><button id="back" aria-label="Back to AppBox"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button></section>
+<section id="run" hidden><div id="cap"></div><button id="back" aria-label="Back to AppBox"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button></section>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status"></div>
 <script src="runtime.js"></script>
 <script>
 'use strict';
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
@@ -207,18 +209,19 @@ async function run(id) {
   const data = live.data = await getSave(id).catch(() => null) || {}; live.session = {}; if (f.pack) live.key = id;
   const fr = el('iframe', { title: f.name, allow: 'fullscreen; autoplay; clipboard-write; gamepad; accelerometer; gyroscope' });
   fr.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock' + (f.pack ? ' allow-same-origin' : ''));
-  bar('#000000'); if (f.pack) fr.src = `run/${f.pack}/` + f.entry.split('/').map(encodeURIComponent).join('/'); else fr.srcdoc = prepare(f.html, data, live.key);
+  bar(true); if (f.pack) fr.src = `run/${f.pack}/` + f.entry.split('/').map(encodeURIComponent).join('/'); else fr.srcdoc = prepare(f.html, data, live.key);
   live.frame = fr; $('run').prepend(fr); $('run').hidden = false; $('home').inert = true; $('add').hidden = true; placeBack();
   history.pushState({ run: 1 }, ''); fr.onload = () => fr.focus();
 }
-const BASE = '#111317', theme = document.querySelector('meta[name="theme-color"]');
-function bar(c) { const ok = c && CSS.supports('color', c); if (ok) document.documentElement.style.setProperty('--bar', c); else document.documentElement.style.removeProperty('--bar'); theme.content = ok ? c : BASE; }
-function leave() { if (!live) return; bar(''); live.frame?.remove(); live = null; $('run').hidden = true; $('home').inert = false; $('add').hidden = false; }
+const BASE = '#1d2733', theme = document.querySelector('meta[name="theme-color"]');
+/* Black around a running app, the box's own colour on the shelf */
+function bar(on) { if (on) document.documentElement.style.setProperty('--bar', '#000'); else document.documentElement.style.removeProperty('--bar'); theme.content = on ? '#000000' : BASE; }
+function leave() { if (!live) return; bar(false); live.frame?.remove(); live = null; $('run').hidden = true; $('home').inert = false; $('add').hidden = false; }
 addEventListener('popstate', leave);
 let chain = Promise.resolve();
 addEventListener('message', (e) => {
   if (!live || e.source !== live.frame?.contentWindow || e.data?.appbox !== live.key) return;
-  if (typeof e.data.color === 'string') return bar(e.data.color);
+  if (typeof e.data.color === 'string') { live.frame.style.background = e.data.color || '#fff'; return; } /* pages without a colour expect white paper */
   if (e.data.session) { live.session = e.data.session; return; }
   if (!e.data.data || typeof e.data.data !== 'object') return;
   const { id } = live, d = live.data = e.data.data;

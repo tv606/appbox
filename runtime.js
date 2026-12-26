@@ -83,12 +83,12 @@ function shim(data, key, id) {
     });
   };
   const put = (o, n, v) => { try { Object.defineProperty(o, n, { value: v, configurable: true }); } catch {} };
-  /* Tell the box which colour belongs behind the status bar */
+  /* Tell the box the app's own background colour */
   const tint = () => {
     const metas = [...document.querySelectorAll('meta[name="theme-color"]')], m = metas.find((x) => x.media && matchMedia(x.media).matches) || metas.find((x) => !x.media);
     let c = '';
     for (const e of [document.documentElement, m, document.body]) if (!c && e) { if (e === m) { c = m.content; continue; } const g = getComputedStyle(e); c = /^(transparent|rgba\(.*, 0\))$/.test(g.backgroundColor) ? (g.backgroundImage.match(/rgba?\([^)]*\)/) || [])[0] : g.backgroundColor; }
-    send({ color: c || '#ffffff' });
+    send({ color: c || '' });
   };
   addEventListener('DOMContentLoaded', tint); addEventListener('load', tint);
   put(window, 'localStorage', store(inBox('appboxData') || data, 'data')); put(window, 'sessionStorage', store(inBox('appboxSession') || {}, 'session'));
