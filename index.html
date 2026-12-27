@@ -44,8 +44,10 @@ h1 small{font-size:14px;font-weight:600;opacity:.7}
 #empty{margin:14vh auto 0;max-width:320px;text-align:center}
 #empty svg{width:150px;height:auto}
 #empty p{margin:14px 0 0;font-size:19px;font-weight:600}
-#add{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translateX(-50%);height:58px;padding:0 30px;border:0;border-radius:29px;background:var(--accent);color:#fff;font-size:19px;font-weight:700;white-space:nowrap;box-shadow:0 10px 24px rgba(0,0,0,.5)}
-#add:active{transform:translateX(-50%) scale(.97)}
+#dock{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translateX(-50%);display:flex;gap:12px}
+#dock button{height:58px;padding:0 26px;border:0;border-radius:29px;background:var(--accent);color:#fff;font-size:19px;font-weight:700;white-space:nowrap;box-shadow:0 10px 24px rgba(0,0,0,.5)}
+#dock #link{background:#4a5d7c}
+#dock button:active{transform:scale(.97)}
 dialog{width:min(360px,calc(100vw - 32px));border:0;border-radius:20px;padding:20px;background:var(--card);box-shadow:0 0 0 1px rgba(255,255,255,.08),0 24px 60px rgba(0,0,0,.6);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog h2{margin:0 0 6px;font-size:21px;line-height:1.2;overflow-wrap:anywhere}
@@ -74,10 +76,10 @@ dialog .bad{background:#d13a3f;color:#fff}
   <ul id="shelf"></ul>
   <div id="empty" hidden>
     <svg viewBox="0 0 150 120" aria-hidden="true"><path fill="#3c4f6b" d="M20 45h110v62a6 6 0 0 1-6 6H26a6 6 0 0 1-6-6z"/><path fill="#141c26" d="M20 45h110l-12-18H32z"/><path fill="#56709a" d="M20 45L2 28l28-20 14 19zM130 45l18-17-28-20-14 19z"/><path fill="#4a86f0" d="M66 45h18v26H66z"/></svg>
-    <p>Your box is empty. Add an HTML or ZIP file to run it here.</p>
+    <p>Your box is empty. Add an HTML file, a ZIP file or a link.</p>
   </div>
 </main>
-<button id="add">Add file</button>
+<div id="dock"><button id="add">Add file</button><button id="link">Add link</button></div>
 <!-- No accept list: iOS greys out HTML files when it holds both types. addFiles() checks them instead. -->
 <input id="pick" type="file" multiple hidden>
 <section id="run" hidden><div id="cap"></div><button id="back" aria-label="Back to AppBox"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button></section>
@@ -86,7 +88,7 @@ dialog .bad{background:#d13a3f;color:#fff}
 <script src="runtime.js"></script>
 <script>
 'use strict';
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
@@ -114,8 +116,9 @@ async function draw() {
   $('shelf').replaceChildren(...list.map((f) => {
     const ic = el('span', { className: 'ic' });
     if (f.icon) ic.append(el('img', { src: f.icon, alt: '', className: /^data:image\/svg/i.test(f.icon) ? '' : 'full' })); else { ic.style.background = colorOf(f.name); ic.textContent = [...f.name][0].toUpperCase(); }
+    if (f.url) siteIcon(ic, f.url);
     return el('li', { id: 'app-' + f.id },
-      el('button', { className: 'app', onclick: () => run(f.id) }, ic, el('span', { className: 'nm', textContent: f.name })),
+      el('button', { className: 'app', onclick: () => f.url && f.outside ? openOutside(f.url) : run(f.id) }, ic, el('span', { className: 'nm', textContent: f.name })),
       el('button', { className: 'more', ariaLabel: 'Options for ' + f.name, onclick: () => options(f.id) }, el('span', { textContent: '…' })));
   }));
 }
@@ -126,7 +129,7 @@ async function draw() {
   const box = (li) => ({ x: li.offsetLeft, y: li.offsetTop, w: li.offsetWidth, h: li.offsetHeight });
   const place = () => { const b = box(held); held.style.transform = `translate(${p.x + scrollX - p.gx - b.x}px,${p.y + scrollY - p.gy - b.y}px)`; };
   function lift(li) {
-    wait = 0; held = li; const b = box(li); p.gx = p.x + scrollX - b.x; p.gy = p.y + scrollY - b.y; li.classList.add('held'); $('add').style.pointerEvents = 'none'; navigator.vibrate?.(10);
+    wait = 0; held = li; const b = box(li); p.gx = p.x + scrollX - b.x; p.gy = p.y + scrollY - b.y; li.classList.add('held'); $('dock').style.pointerEvents = 'none'; navigator.vibrate?.(10);
     const roll = () => { const e = 70, v = p.y < e ? p.y - e : p.y > innerHeight - e ? p.y - innerHeight + e : 0; if (v) { scrollBy(0, v / 5); move(); } frame = requestAnimationFrame(roll); }; frame = requestAnimationFrame(roll);
   }
   function move() {
@@ -141,7 +144,7 @@ async function draw() {
     place();
   }
   function drop() {
-    clearTimeout(wait); wait = 0; cancelAnimationFrame(frame); $('add').style.pointerEvents = ''; if (!held) { p = null; return; }
+    clearTimeout(wait); wait = 0; cancelAnimationFrame(frame); $('dock').style.pointerEvents = ''; if (!held) { p = null; return; }
     const li = held, from = li.style.transform; li.style.transform = ''; li.classList.remove('held'); li.animate([{ transform: from }, { transform: 'none' }], { duration: quick, easing: 'ease-out' });
     held = null; p = null; skipClick = true; setTimeout(() => { skipClick = false; }, 60);
     putSave(ORDER, [...shelf.children].map((x) => x.id.slice(4))).catch(() => toast('The order could not be saved.'));
@@ -221,10 +224,39 @@ $('pick').onchange = async () => { const l = [...$('pick').files]; $('pick').val
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); addFiles([...e.dataTransfer.files].filter((f) => /\.(html?|zip)$/i.test(f.name))); });
 
+/* ---------- Links ---------- */
+const LINK_FIELD = { type: 'url', inputMode: 'url', autocapitalize: 'off', autocomplete: 'off', spellcheck: false, maxLength: 2000, placeholder: 'https://' };
+function readUrl(t) {
+  if (/\s/.test(t)) return '';
+  try { const u = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(t) ? t : 'https://' + t); return /^https?:$/.test(u.protocol) && u.hostname && !u.href.startsWith(new URL('./', location.href).href) ? u.href : ''; } catch { return ''; }
+}
+async function askUrl(title, value) {
+  for (let text = ''; ;) {
+    const t = await ask(title, text, [['ok', value ? 'Save' : 'Next', 'go'], ['', 'Cancel']], value, LINK_FIELD); if (!t) return '';
+    const u = readUrl(t); if (u) return u; value = t; text = 'This does not look like a web address.';
+  }
+}
+/* A page without https cannot be shown inside AppBox, so it always opens in the browser window */
+const needsOutside = (u) => u.startsWith('http:') && location.protocol === 'https:';
+$('link').onclick = async () => {
+  const url = await askUrl('Web address', ''); if (!url) return;
+  const h = new URL(url).hostname, first = /^[\d.:[\]]+$/.test(h) ? h : h.replace(/^www\./, '').split('.')[0];
+  const name = await ask('Name', '', [['ok', 'Add', 'go'], ['', 'Cancel']], first[0].toUpperCase() + first.slice(1)); if (!name) return;
+  try { await putFile({ id: crypto.randomUUID(), name, url, outside: needsOutside(url), icon: '', size: 0 }); toast('Added to the box.'); navigator.storage?.persist?.().catch(() => {}); } catch { toast('Could not add the link.'); }
+  draw();
+};
+function openOutside(url) { const a = el('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }); document.body.append(a); a.click(); a.remove(); }
+/* The site's own icon, whenever the site can be reached; the letter stays until then */
+function siteIcon(ic, url) {
+  const tries = ['/apple-touch-icon.png', '/favicon.ico'].map((p) => new URL(p, url).href);
+  const next = () => { const src = tries.shift(); if (!src) return; const i = el('img', { alt: '', className: 'full', referrerPolicy: 'no-referrer', onerror: next, onload: () => i.naturalWidth >= 32 ? ic.replaceChildren(i) : next() }); i.src = src; };
+  next();
+}
+
 /* ---------- Dialogs ---------- */
-function ask(title, text, choices, input) {
+function ask(title, text, choices, input, more) {
   return new Promise((ok) => {
-    const d = $('dlg'), field = input === undefined ? null : el('input', { value: input, ariaLabel: title, maxLength: 60 });
+    const d = $('dlg'), field = input === undefined ? null : el('input', { value: input, ariaLabel: title, maxLength: 60, ...more });
     let out = ''; const done = (v) => { out = v && field ? field.value.trim() : v; d.close(); }; /* answers only once the dialog has really closed */
     if (field) field.onkeydown = (e) => { if (e.key === 'Enter') done('ok'); };
     d.replaceChildren(el('h2', { textContent: title }), ...(text ? [el('p', { textContent: text })] : []), ...(field ? [field] : []), ...choices.map(([v, t, c]) => el('button', { textContent: t, className: c || '', onclick: () => done(v) })));
@@ -233,8 +265,24 @@ function ask(title, text, choices, input) {
 }
 const sizeOf = (n) => n < 1e6 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
 const dropDbs = async (id) => { for (const d of await indexedDB.databases?.().catch(() => []) || []) if (d.name.startsWith(`app:${id}:`)) indexedDB.deleteDatabase(d.name); };
+async function linkOptions(f) {
+  const a = await ask(f.name, f.url, [['open', 'Open', 'go'], ['rename', 'Rename'], ['url', 'Change address'], ...(needsOutside(f.url) ? [] : [['where', f.outside ? 'Always open inside AppBox' : 'Always open in browser']]), ['delete', 'Delete', 'bad'], ['', 'Cancel']]);
+  if (a === 'open') return f.outside ? openOutside(f.url) : run(f.id);
+  if (a === 'rename') { const n = await ask('Rename', '', [['ok', 'Save', 'go'], ['', 'Cancel']], f.name); if (n) await putFile({ ...f, name: n }); }
+  if (a === 'url') { const u = await askUrl('Web address', f.url); if (u) await putFile({ ...f, url: u, outside: f.outside || needsOutside(u) }); }
+  if (a === 'where') { await putFile({ ...f, outside: !f.outside, asked: true }); toast(f.outside ? 'Opens inside AppBox now.' : 'Opens in the browser now.'); }
+  if (a === 'delete' && await ask(`Delete "${f.name}"?`, 'Only the link leaves the box. The site itself is not touched.', [['ok', 'Delete', 'bad'], ['', 'Cancel']])) await tx('files', 'readwrite', (s) => s.delete(f.id));
+  draw();
+}
+/* AppBox cannot see whether another site refused to load, so it asks once, after the first visit */
+async function askOnce(id) {
+  const f = await getFile(id).catch(() => null); if (!f?.url || f.asked) return;
+  const a = await ask(`Did ${f.name} open correctly?`, 'Some sites do not work inside another app.', [['yes', 'Yes', 'go'], ['no', 'No, open it in the browser']]); if (!a) return;
+  await putFile({ ...f, asked: true, outside: a === 'no' }).catch(() => {}); draw();
+}
 async function options(id) {
   const f = await getFile(id); if (!f) return;
+  if (f.url) return linkOptions(f);
   const a = await ask(f.name, `${f.filename}, ${sizeOf(f.size ?? f.html.length)}`, [['open', 'Open', 'go'], ['rename', 'Rename'], ['reset', 'Clear saved data'], ['delete', 'Delete', 'bad'], ['', 'Cancel']]);
   if (a === 'open') return run(id);
   if (a === 'rename') { const n = await ask('Rename', '', [['ok', 'Save', 'go'], ['', 'Cancel']], f.name); if (n) await putFile({ ...f, name: n }); }
@@ -259,15 +307,16 @@ async function run(id) {
   if (f.pack && !navigator.serviceWorker?.controller) { live = null; return toast('Close AppBox completely, open it again and retry.'); }
   const data = live.data = await getSave(id).catch(() => null) || {}; live.session = {}; if (f.pack) live.key = id;
   const fr = el('iframe', { title: f.name, allow: 'fullscreen; autoplay; clipboard-write; gamepad; accelerometer; gyroscope' });
-  fr.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock' + (f.pack ? ' allow-same-origin' : ''));
-  bar(true); if (f.pack) fr.src = `run/${f.pack}/` + f.entry.split('/').map(encodeURIComponent).join('/'); else fr.srcdoc = prepare(f.html, data, live.key);
-  live.frame = fr; $('run').prepend(fr); $('run').hidden = false; $('home').inert = true; $('add').hidden = true; placeBack();
-  history.pushState({ run: 1 }, ''); fr.onload = () => fr.focus();
+  /* Links keep their own address, which already keeps them apart from the box */
+  fr.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock' + (f.pack || f.url ? ' allow-same-origin' : ''));
+  bar(true); if (f.url) { fr.src = f.url; if (!navigator.onLine) toast('You are offline.'); } else if (f.pack) fr.src = `run/${f.pack}/` + f.entry.split('/').map(encodeURIComponent).join('/'); else fr.srcdoc = prepare(f.html, data, live.key);
+  live.frame = fr; $('run').prepend(fr); $('run').hidden = false; $('home').inert = true; $('dock').hidden = true; placeBack();
+  history.pushState({ run: 1 }, ''); fr.onload = () => { if (f.url) fr.style.background = '#fff'; fr.focus(); };
 }
 const BASE = '#1d2733', theme = document.querySelector('meta[name="theme-color"]');
 /* Black around a running app, the box's own colour on the shelf */
 function bar(on) { if (on) document.documentElement.style.setProperty('--bar', '#000'); else document.documentElement.style.removeProperty('--bar'); theme.content = on ? '#000000' : BASE; }
-function leave() { if (!live) return; bar(false); live.frame?.remove(); live = null; $('run').hidden = true; $('home').inert = false; $('add').hidden = false; }
+function leave() { if (!live) return; const { id } = live; bar(false); live.frame?.remove(); live = null; $('run').hidden = true; $('home').inert = false; $('dock').hidden = false; askOnce(id); }
 addEventListener('popstate', leave);
 let chain = Promise.resolve();
 addEventListener('message', (e) => {
